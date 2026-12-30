@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grabador de Pantalla Ligero</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #f1f5f9;
+        }
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .recording-dot {
+            animation: pulse-red 1.2s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <main class="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+        <!-- Encabezado -->
+        <div class="flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">Grabador de Pantalla</h1>
+                <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Ultra ligero • Sin lag • Aceleración nativa</p>
+            </div>
+            <div id="status-badge" class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-2">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                <span id="status-text">Listo</span>
+            </div>
+        </div>
+
+        <!-- Opciones de rendimiento (para evitar lag) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 p-4 rounded-xl border border-slate-800">
+            <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Calidad</label>
+                <select id="quality-select" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+                    <option value="720" selected>720p (Más fluido)</option>
+                    <option value="1080">1080p (Alta)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">FPS</label>
+                <select id="fps-select" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500">
+                    <option value="30" selected>30 FPS (Cero lag)</option>
+                    <option value="60">60 FPS (Más peso)</option>
+                </select>
+            </div>
+            <div class="flex flex-col justify-end">
+                <label class="flex items-center gap-2.5 cursor-pointer py-2 px-3 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 transition">
+                    <input type="checkbox" id="mic-toggle" class="w-4 h-4 accent-blue-500 rounded">
+                    <span class="text-sm text-slate-200 font-medium">Usar micrófono</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Vista previa (se apaga durante la grabación si el usuario prefiere) -->
+        <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 aspect-video flex items-center justify-center">
+            <video id="preview-video" class="w-full h-full object-contain hidden" autoplay muted playsinline></video>
+            <div id="placeholder-box" class="text-center p-6 space-y-2">
+                <div class="w-12 h-12 mx-auto rounded-full bg-slate-800 flex items-center justify-center text-slate-400">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                    </svg>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-400">Presiona <strong>Iniciar Grabación</strong> para elegir qué ventana o pantalla grabar.</p>
+            </div>
+            <!-- Cronómetro flotante -->
+            <div id="timer-display" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-md bg-black/75 text-white font-mono text-xs font-semibold border border-white/10">
+                00:00
+            </div>
+        </div>
+
+        <!-- Botones de control -->
+        <div class="flex flex-wrap items-center justify-center gap-3">
+            <button id="start-btn" type="button" class="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition cursor-pointer shadow-lg shadow-blue-600/20">
+                Iniciar Grabación
+            </button>
+            <button id="stop-btn" type="button" disabled class="flex-1 sm:flex-none px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-semibold transition cursor-pointer">
+                Detener y Guardar
+            </button>
+            <a id="download-btn" class="hidden flex-1 sm:flex-none px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition cursor-pointer text-center">
+                Descargar Video
+            </a>
+        </div>
+
+        <!-- Caja de mensajes de error/aviso -->
+        <div id="message-box" class="hidden p-3 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300 text-center"></div>
+    </main>
+
+    <script>
+        const startBtn = document.getElementById('start-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const downloadBtn = document.getElementById('download-btn');
+        const qualitySelect = document.getElementById('quality-select');
+        const fpsSelect = document.getElementById('fps-select');
+        const micToggle = document.getElementById('mic-toggle');
+        const previewVideo = document.getElementById('preview-video');
+        const placeholderBox = document.getElementById('placeholder-box');
+        const timerDisplay = document.getElementById('timer-display');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const messageBox = document.getElementById('message-box');
+
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let activeStreams = [];
+        let timerInterval = null;
+        let secondsElapsed = 0;
+
+        function showMessage(text) {
+            messageBox.textContent = text;
+            messageBox.classList.remove('hidden');
+        }
+
+        function hideMessage() {
+            messageBox.classList.add('hidden');
+        }
+
+        function formatTime(sec) {
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function stopAllStreams() {
+            activeStreams.forEach(stream => stream.getTracks().forEach(track => track.stop()));
+            activeStreams = [];
+        }
+
+        function setRecordingUI(isRecording) {
+            startBtn.disabled = isRecording;
+            stopBtn.disabled = !isRecording;
+            qualitySelect.disabled = isRecording;
+            fpsSelect.disabled = isRecording;
+            micToggle.disabled = isRecording;
+
+            if (isRecording) {
+                downloadBtn.classList.add('hidden');
+                statusDot.className = 'w-2 h-2 rounded-full bg-rose-500 recording-dot';
+                statusText.textContent = 'Grabando...';
+                timerDisplay.classList.remove('hidden');
+                secondsElapsed = 0;
+                timerDisplay.textContent = '00:00';
+                timerInterval = setInterval(() => {
+                    secondsElapsed++;
+                    timerDisplay.textContent = formatTime(secondsElapsed);
+                }, 1000);
+            } else {
+                clearInterval(timerInterval);
+                statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                statusText.textContent = 'Listo';
+                timerDisplay.classList.add('hidden');
+            }
+        }
+
+        // Seleccionar el códec más eficiente para evitar lag
+        function getBestMimeType() {
+            const types = [
+                'video/webm;codecs=vp8,opus',
+                'video/webm;codecs=vp9,opus',
+                'video/webm'
+            ];
+            return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+        }
+
+        startBtn.addEventListener('click', async () => {
+            hideMessage();
+            const is1080 = qualitySelect.value === '1080';
+            const fps = Number(fpsSelect.value) || 30;
+
+            try {
+                // Capturar pantalla con límites de resolución y FPS para fluidez
+                const displayStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: {
+                        width: { ideal: is1080 ? 1920 : 1280 },
+                        height: { ideal: is1080 ? 1080 : 720 },
+                        frameRate: { ideal: fps, max: fps }
+                    },
+                    audio: true
+                });
+                activeStreams.push(displayStream);
+
+                // Combinar audio de micrófono si está activado
+                let combinedTracks = [...displayStream.getTracks()];
+                if (micToggle.checked) {
+                    try {
+                        const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        activeStreams.push(micStream);
+                        combinedTracks.push(...micStream.getAudioTracks());
+                    } catch (micErr) {
+                        showMessage('No se pudo acceder al micrófono; se grabará solo la pantalla.');
+                    }
+                }
+
+                const combinedStream = new MediaStream(combinedTracks);
+
+                // Mostrar vista previa
+                previewVideo.srcObject = displayStream;
+                previewVideo.classList.remove('hidden');
+                placeholderBox.classList.add('hidden');
+
+                // Configurar MediaRecorder optimizado (bitrate equilibrado para bajo consumo)
+                const mimeType = getBestMimeType();
+                recordedChunks = [];
+                mediaRecorder = new MediaRecorder(combinedStream, {
+                    mimeType: mimeType || undefined,
+                    videoBitsPerSecond: is1080 ? 3500000 : 2000000
+                });
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: mimeType || 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const fileName = `grabacion_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+
+                    downloadBtn.href = url;
+                    downloadBtn.download = fileName;
+                    downloadBtn.classList.remove('hidden');
+                    showMessage('¡Grabación lista! Haz clic en "Descargar Video" para guardarla.');
+
+                    previewVideo.srcObject = null;
+                    previewVideo.classList.add('hidden');
+                    placeholderBox.classList.remove('hidden');
+                    stopAllStreams();
+                    setRecordingUI(false);
+                };
+
+                // Si el usuario detiene la compartición desde la barra del navegador
+                displayStream.getVideoTracks()[0].addEventListener('ended', () => {
+                    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                        mediaRecorder.stop();
+                    }
+                });
+
+                mediaRecorder.start(1000);
+                setRecordingUI(true);
+            } catch (err) {
+                stopAllStreams();
+                showMessage('Grabación cancelada o el navegador no permite capturar pantalla.');
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+        });
+    </script>
+</body>
+</html>
